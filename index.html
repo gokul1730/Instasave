@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>InstaSave - Download Instagram Photos & Videos</title>
+<style>
+  :root {
+    --bg: #0f1115; --card: #181b22; --text: #f2f4f8; --muted: #8b93a3;
+    --accent: #e1306c; --accent2: #fd8d32; --border: #272b35; --err: #ff6b6b;
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --bg: #f6f7fb; --card: #fff; --text: #14161c; --muted: #6a7282; --border: #e3e6ee; }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); min-height: 100vh;
+    display: flex; flex-direction: column; align-items: center; padding: 48px 16px;
+  }
+  h1 {
+    font-size: clamp(2rem, 6vw, 3rem); margin: 0 0 8px;
+    background: linear-gradient(90deg, var(--accent2), var(--accent));
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  p.sub { color: var(--muted); margin: 0 0 32px; text-align: center; }
+  form {
+    display: flex; gap: 8px; width: 100%; max-width: 640px; flex-wrap: wrap;
+  }
+  input[type=url] {
+    flex: 1 1 280px; padding: 14px 16px; border-radius: 12px; font-size: 1rem;
+    border: 1px solid var(--border); background: var(--card); color: var(--text);
+  }
+  input:focus { outline: 2px solid var(--accent); border-color: transparent; }
+  button, .btn {
+    padding: 14px 22px; border: 0; border-radius: 12px; font-size: 1rem; font-weight: 600;
+    color: #fff; cursor: pointer; text-decoration: none; display: inline-block;
+    background: linear-gradient(90deg, var(--accent2), var(--accent));
+  }
+  button:disabled { opacity: .6; cursor: wait; }
+  #msg { margin-top: 20px; min-height: 24px; color: var(--muted); }
+  #msg.error { color: var(--err); }
+  #results {
+    width: 100%; max-width: 900px; margin-top: 16px;
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px;
+  }
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+    overflow: hidden; display: flex; flex-direction: column;
+  }
+  .card img { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; background: #000; }
+  .card .row { padding: 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .tag { font-size: .8rem; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  .card .btn { padding: 8px 14px; font-size: .9rem; }
+  footer { margin-top: auto; padding-top: 48px; color: var(--muted); font-size: .8rem; text-align: center; max-width: 560px; }
+</style>
+</head>
+<body>
+  <h1>InstaSave</h1>
+  <p class="sub">Paste a public Instagram post or reel link to download its photos and videos.</p>
+
+  <form id="form">
+    <input type="url" id="url" placeholder="https://www.instagram.com/p/XXXXXXXX/" required />
+    <button type="submit" id="go">Download</button>
+  </form>
+
+  <div id="msg"></div>
+  <div id="results"></div>
+
+  <footer>
+    For personal and educational use only. Only download content you own or have permission to save.
+    Not affiliated with Instagram or Meta.
+  </footer>
+
+<script>
+const form = document.getElementById("form");
+const urlInput = document.getElementById("url");
+const goBtn = document.getElementById("go");
+const msg = document.getElementById("msg");
+const results = document.getElementById("results");
+
+function setMsg(text, isError = false) {
+  msg.textContent = text;
+  msg.className = isError ? "error" : "";
+}
+
+form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  results.innerHTML = "";
+  setMsg("Fetching...");
+  goBtn.disabled = true;
+
+  try {
+    const res = await fetch("/api/fetch", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url: urlInput.value }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Something went wrong.");
+
+    setMsg(`Found ${data.items.length} item(s) from @${data.owner}`);
+    data.items.forEach((item) => {
+      const card = document.createElement("div");
+      card.className = "card";
+
+      const img = document.createElement("img");
+      img.alt = item.type;
+      img.loading = "lazy";
+      img.src = `/api/media?url=${encodeURIComponent(item.thumb)}`;
+
+      const row = document.createElement("div");
+      row.className = "row";
+
+      const tag = document.createElement("span");
+      tag.className = "tag";
+      tag.textContent = item.type;
+
+      const a = document.createElement("a");
+      a.className = "btn";
+      a.textContent = "Download";
+      a.href = `/api/media?dl=1&url=${encodeURIComponent(item.url)}&filename=${encodeURIComponent(item.filename)}`;
+
+      row.append(tag, a);
+      card.append(img, row);
+      results.append(card);
+    });
+  } catch (err) {
+    setMsg(err.message, true);
+  } finally {
+    goBtn.disabled = false;
+  }
+});
+</script>
+</body>
+</html>
